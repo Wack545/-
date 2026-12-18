@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PitchReserve - ระบบจองสนามฟุตบอลออนไลน์</title>
+  <title>PitchReserve - ระบบจองสนามฟุตบอลบักแดงคู่ซ้อมอิไอซ์</title>
   <style>
     :root {
       --primary: #0f5132;
@@ -16,7 +16,6 @@
       --border: #e5e7eb;
       --danger: #b91c1c;
       --warning: #b45309;
-      --info: #1d4ed8;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); line-height: 1.5; }
@@ -28,7 +27,7 @@
       max-width: 1240px; margin: 0 auto; padding: 12px 16px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
-    .brand { font-size: 1.2rem; font-weight: 800; letter-spacing: 0.3px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+    .brand { font-size: 1.2rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; gap: 8px; }
     nav { display: flex; gap: 6px; flex-wrap: wrap; }
     nav button {
       background: transparent; color: #e5e7eb; border: none; padding: 8px 12px;
@@ -67,9 +66,7 @@
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
     .field-card img { width: 100%; height: 175px; object-fit: cover; border-radius: 8px; background: #d1d5db; }
-    .badge {
-      display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
-    }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
     .badge-available { background: #dcfce7; color: #166534; }
     .badge-pending { background: #fef3c7; color: #92400e; }
     .badge-booked { background: #fee2e2; color: #991b1b; }
@@ -100,8 +97,10 @@
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
     .tabs button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-weight: 600; }
     .tabs button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .notif-item { border-bottom: 1px solid var(--border); padding: 8px 0; font-size: 0.88rem; }
-    .review-item { border-bottom: 1px solid var(--border); padding: 10px 0; }
+    .notif-item, .review-item { border-bottom: 1px solid var(--border); padding: 10px 0; font-size: 0.88rem; }
+    .empty-state {
+      text-align: center; padding: 48px 20px; background: #fff; border: 2px dashed var(--border); border-radius: 14px; color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -118,82 +117,33 @@
 <div id="toast" class="toast hidden"></div>
 
 <script>
-/**
- * ตั้งค่าหลักของระบบ (รองรับทั้งโหมด Standalone GitHub Pages และเชื่อมต่อ Backend จริง)
- */
 const CONFIG = {
-  API_BASE_URL: "", // ใส่ URL เช่น "https://api.yourdomain.com/api" เมื่อมี Backend
+  API_BASE_URL: "", // ใส่ URL Backend จริงเมื่อพร้อม
   PROMPTPAY_ID: "0812345678",
   IS_ADMIN: new URLSearchParams(window.location.search).get("me") === "3"
 };
 
-const DB_KEY = "pitchreserve_singlefile_v2";
-
+const DB_KEY = "pitchreserve_admin_driven_v3";
 function todayStr() { return new Date().toISOString().split("T")[0]; }
 
 /**
- * โครงสร้างฐานข้อมูลจำลอง 12 ตาราง (ตรงกับ PostgreSQL Schema)
+ * ค่าเริ่มต้น: ไม่มีสนามฝังตายตัวในโค้ด — หลังบ้าน (?me=3) เป็นคนเพิ่มและกำหนดทั้งหมด
  */
 const DEFAULT_DB = {
-  users: [
-    { id: "u1", full_name: "ณัฐดนัย วิสารพันธ์", email: "user@example.com", phone: "0890000000", role: "user" }
-  ],
-  fields: [
-    {
-      id: "f1", name: "Green Arena อุบลฯ", province: "อุบลราชธานี", location_name: "อ.เมือง",
-      address: "123 ถ.แจ้งสนิท ต.ในเมือง อ.เมือง จ.อุบลราชธานี",
-      latitude: 15.2287, longitude: 104.8564, field_type: "7",
-      base_price_per_hour: 800, peak_price_per_hour: 1200, is_active: true,
-      amenities: ["หญ้าเทียม FIFA", "ที่จอดรถ", "ห้องอาบน้ำ", "ไฟส่องสว่าง"],
-      description: "สนามหญ้าเทียมเกรดพรีเมียม ใกล้ใจกลางเมือง พร้อมร้านค้าและที่จอดรถกว้างขวาง"
-    },
-    {
-      id: "f2", name: "Victory Football Park", province: "กรุงเทพมหานคร", location_name: "ลาดพร้าว",
-      address: "88 ซ.ลาดพร้าว 71 เขตลาดพร้าว กรุงเทพมหานคร",
-      latitude: 13.8062, longitude: 100.6095, field_type: "5",
-      base_price_per_hour: 600, peak_price_per_hour: 950, is_active: true,
-      amenities: ["ในร่ม", "แอร์ห้องพัก", "เช่าสตั๊ด", "คาเฟ่"],
-      description: "สนาม 5 คนในร่ม เล่นได้ทั้งแดดออกและฝนตก ระบบระบายอากาศดี"
-    },
-    {
-      id: "f3", name: "Champion Stadium 11v11", province: "ปทุมธานี", location_name: "รังสิต",
-      address: "99 ถ.พหลโยธิน ต.ประชาธิปัตย์ อ.ธัญบุรี จ.ปทุมธานี",
-      latitude: 13.9896, longitude: 100.6177, field_type: "11",
-      base_price_per_hour: 2200, peak_price_per_hour: 3200, is_active: true,
-      amenities: ["อัฒจันทร์", "ห้องแต่งตัวทีม", "ที่จอดรถ 100 คัน", "สกอร์บอร์ด"],
-      description: "สนามฟุตบอล 11 คนมาตรฐานแข่งขัน เหมาะสำหรับจัดทัวร์นาเมนต์และทีมองค์กร"
-    }
-  ],
-  field_images: [
-    { id: "img1", field_id: "f1", image_url: "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=800&q=60", is_cover: true },
-    { id: "img2", field_id: "f2", image_url: "https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&w=800&q=60", is_cover: true },
-    { id: "img3", field_id: "f3", image_url: "https://images.unsplash.com/photo-1459865264687-595d652de67e?auto=format&fit=crop&w=800&q=60", is_cover: true }
-  ],
-  operating_hours: [
-    { field_id: "f1", open_time: "08:00", close_time: "22:00", peak_start: "18:00", peak_end: "22:00", is_closed: false },
-    { field_id: "f2", open_time: "08:00", close_time: "23:00", peak_start: "18:00", peak_end: "22:00", is_closed: false },
-    { field_id: "f3", open_time: "08:00", close_time: "22:00", peak_start: "17:00", peak_end: "21:00", is_closed: false }
-  ],
+  users: [],
+  fields: [],
+  field_images: [],
+  operating_hours: [],
   coupons: [
-    { id: "c1", code: "NEW100", discount_type: "fixed", discount_value: 100, min_spend: 500, is_active: true },
-    { id: "c2", code: "FOOTBALL10", discount_type: "percent", discount_value: 10, min_spend: 800, is_active: true }
+    { id: "c1", code: "NEW100", discount_type: "fixed", discount_value: 100, min_spend: 500, is_active: true }
   ],
-  promotions: [
-    { id: "p1", title: "ส่วนลดจองล่วงหน้าวันธรรมดา", discount_percent: 10, start_date: todayStr(), end_date: "2027-12-31", is_active: true }
-  ],
+  promotions: [],
   bookings: [],
   payments: [],
-  reviews: [
-    { id: "r1", field_id: "f1", user_name: "สมชาย ใจดี", rating: 5, comment: "หญ้านุ่ม ไฟสว่างมาก ที่จอดรถสะดวกครับ", created_at: todayStr() },
-    { id: "r2", field_id: "f2", user_name: "ต้นกล้า สายลุย", rating: 4, comment: "ในร่มไม่ร้อน ฝนตกก็เตะได้สบาย", created_at: todayStr() }
-  ],
-  notifications: [
-    { id: "n1", title: "ยินดีต้อนรับสู่ PitchReserve", message: "ใช้โค้ด NEW100 ลดทันที 100 บาทสำหรับการจองขั้นต่ำ 500 บาท", channel: "web", is_read: false, created_at: todayStr() }
-  ],
+  reviews: [],
+  notifications: [],
   check_ins: [],
-  teams: [
-    { id: "t1", team_name: "Ubon Night FC", needed_players: 2, play_level: "ปานกลาง", field_name: "Green Arena อุบลฯ", date: todayStr(), contact_note: "ขาดกองหลัง 2 คน แชร์ค่าสนามคนละ 100 บาท" }
-  ]
+  teams: []
 };
 
 function loadDB() {
@@ -206,49 +156,20 @@ function saveDB(db) { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
 let state = {
   db: loadDB(),
   route: CONFIG.IS_ADMIN ? "admin" : "home",
-  adminTab: "bookings",
+  adminTab: "fields",
+  editingFieldId: null,
   currentUser: null,
   selectedFieldId: null,
   selectedDate: todayStr(),
   selectedSlots: [],
   lastBooking: null,
-  filters: { province: "", type: "", maxPrice: "", date: todayStr(), players: "" }
+  filters: { province: "", type: "", maxPrice: "", date: todayStr() }
 };
 
 function showToast(msg, type = "success") {
   const el = document.getElementById("toast");
   el.textContent = msg;
-  el.className = `toast ${type}`;
-  el.classList.remove("hidden");
-  if (type !== "loading") setTimeout(() => el.classList.add("hidden"), 3000);
-}
-
-function getCoverImage(fieldId) {
-  const img = state.db.field_images.find(i => i.field_id === fieldId && i.is_cover) || state.db.field_images.find(i => i.field_id === fieldId);
-  return img ? img.image_url : "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=800&q=60";
-}
-
-function getFieldRating(fieldId) {
-  const revs = state.db.reviews.filter(r => r.field_id === fieldId);
-  if (!revs.length) return "5.0";
-  return (revs.reduce((s, r) => s + Number(r.rating), 0) / revs.length).toFixed(1);
-}
-
-function isPeakHour(fieldId, hour) {
-  const oh = state.db.operating_hours.find(o => o.field_id === fieldId);
-  const start = oh ? parseInt(oh.peak_start) : 18;
-  const end = oh ? parseInt(oh.peak_end) : 22;
-  return hour >= start && hour < end;
-}
-
-function calcSlotPrice(field, hour) {
-  return isPeakHour(field.id, hour) ? Number(field.peak_price_per_hour) : Number(field.base_price_per_hour);
-}
-
-function getSlotStatus(fieldId, date, hour) {
-  const oh = state.db.operating_hours.find(o => o.field_id === fieldId);
-  if (oh && oh.is_closed) return "closed";
-  const hStr = `${String(hour).padStart(2, "0")}:00`;
+  el.className = `toast ${type}`; el.classList.remove("hidden"); if (type !== "loading") setTimeout(() => el.classList.add("hidden"), 3000); }  function getCoverImage(fieldId) { const img = state.db.field_images.find(i => i.field_id === fieldId && i.is_cover) \vert{}\vert{} state.db.field_images.find(i => i.field_id === fieldId); return img?.image_url \vert{}\vert{} "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=800&q=60"; }  function getFieldRating(fieldId) { const revs = state.db.reviews.filter(r => r.field_id === fieldId); if (!revs.length) return "ใหม่"; return (revs.reduce((s, r) => s + Number(r.rating), 0) / revs.length).toFixed(1); }  function isPeakHour(fieldId, hour) { const oh = state.db.operating_hours.find(o => o.field_id === fieldId); const start = oh ? parseInt(oh.peak_start) : 18; const end = oh ? parseInt(oh.peak_end) : 22; return hour >= start && hour < end; }  function calcSlotPrice(field, hour) { return isPeakHour(field.id, hour) ? Number(field.peak_price_per_hour) : Number(field.base_price_per_hour); }  function getSlotStatus(fieldId, date, hour) { const oh = state.db.operating_hours.find(o => o.field_id === fieldId); if (oh && oh.is_closed) return "closed"; const hStr = `${String(hour).padStart(2, "0")}:00`;
   const hit = state.db.bookings.find(b =>
     b.field_id === fieldId && b.booking_date === date && b.slots.includes(hStr) && b.status !== "cancelled"
   );
@@ -309,18 +230,27 @@ function render() {
   else if (state.route === "admin") app.innerHTML = viewAdmin();
 }
 
+function emptyFieldsHTML() {
+  return `
+    <div class="empty-state">
+      <div style="font-size:2.4rem;margin-bottom:8px;">🏟️</div>
+      <h3>ยังไม่มีสนามที่เปิดให้บริการ</h3>
+      <p style="margin:6px 0 14px;">กรุณาเพิ่มและเปิดใช้งานสนามจากระบบหลังบ้าน (<code>?me=3</code>)</p>
+      <a class="btn btn-primary" href="?me=3">ไปที่หลังบ้าน (?me=3)</a>
+    </div>
+  `;
+}
+
 function fieldCardHTML(f) {
-  const img = getCoverImage(f.id);
-  const rating = getFieldRating(f.id);
   return `
     <div class="card field-card">
-      <img src="${img}" alt="${f.name}" />
+      <img src="${getCoverImage(f.id)}" alt="${f.name}" />
       <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
         <span class="badge badge-available">สนาม ${f.field_type} คน</span>
-        <span style="font-size:0.85rem;font-weight:700;">⭐ ${rating}</span>
+        <span style="font-size:0.85rem;font-weight:700;">⭐ ${getFieldRating(f.id)}</span>
       </div>
       <h3 style="margin:6px 0 2px;">${f.name}</h3>
-      <p style="font-size:0.84rem;color:var(--muted);">${f.location_name}, ${f.province}</p>
+      <p style="font-size:0.84rem;color:var(--muted);">${f.location_name},${f.province}</p>
       <p style="margin:8px 0;font-weight:700;color:var(--primary);">฿${f.base_price_per_hour} - ฿${f.peak_price_per_hour} / ชม.</p>
       <button class="btn btn-primary" style="width:100%" onclick="navigate('detail','${f.id}')">ดูรายละเอียด & จอง</button>
     </div>
@@ -334,7 +264,7 @@ function viewHome() {
       <h1>จองสนามฟุตบอลออนไลน์ รวดเร็ว ไม่ซ้ำซ้อน</h1>
       <p>ตรวจสอบเวลาว่างเรียลไทม์ รองรับสนาม 5 / 7 / 11 คน พร้อมชำระผ่าน PromptPay QR</p>
       <div class="search-grid">
-        <div><label>จังหวัด/สถานที่</label><input id="hf_prov" placeholder="เช่น อุบลราชธานี, กรุงเทพฯ" /></div>
+        <div><label>จังหวัด/สถานที่</label><input id="hf_prov" placeholder="ค้นหาจังหวัดหรือพื้นที่" /></div>
         <div><label>ประเภทสนาม</label>
           <select id="hf_type"><option value="">ทั้งหมด</option><option value="5">5 คน</option><option value="7">7 คน</option><option value="11">11 คน</option></select>
         </div>
@@ -344,7 +274,7 @@ function viewHome() {
       </div>
     </div>
     <h2 style="margin-bottom:12px;">สนามฟุตบอลแนะนำ</h2>
-    <div class="grid-3">${activeFields.map(fieldCardHTML).join("")}</div>
+    ${activeFields.length ? `<div class="grid-3">${activeFields.map(fieldCardHTML).join("")}</div>` : emptyFieldsHTML()}
   `;
 }
 
@@ -358,13 +288,16 @@ function applyHomeSearch() {
 }
 
 function viewSearch() {
-  const list = state.db.fields.filter(f => {
-    if (!f.is_active) return false;
+  const activeFields = state.db.fields.filter(f => f.is_active);
+  if (!activeFields.length) return emptyFieldsHTML();
+
+  const list = activeFields.filter(f => {
     if (state.filters.province && !f.province.includes(state.filters.province) && !f.location_name.includes(state.filters.province)) return false;
     if (state.filters.type && f.field_type !== state.filters.type) return false;
     if (state.filters.maxPrice && Number(f.base_price_per_hour) > Number(state.filters.maxPrice)) return false;
     return true;
   });
+
   return `
     <div class="card">
       <h2>ค้นหาสนามฟุตบอล</h2>
@@ -393,17 +326,7 @@ function findNearMe() {
   if (!navigator.geolocation) return showToast("เบราว์เซอร์ไม่รองรับ Geolocation", "error");
   showToast("กำลังค้นหาพิกัด...", "loading");
   navigator.geolocation.getCurrentPosition(
-    pos => showToast(`พบพิกัดของคุณ (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`),
-    () => showToast("ไม่สามารถเข้าถึงตำแหน่งได้", "error")
-  );
-}
-
-function viewDetail() {
-  const f = state.db.fields.find(x => x.id === state.selectedFieldId) || state.db.fields[0];
-  if (!f) return "<p>ไม่พบสนาม</p>";
-  const hours = Array.from({ length: 15 }, (_, i) => i + 8);
-  const slotsHTML = hours.map(h => {
-    const hStr = `${String(h).padStart(2, "0")}:00`;
+    pos => showToast(`พบพิกัดของคุณ (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`), () => showToast("ไม่สามารถเข้าถึงตำแหน่งได้", "error") ); }  function viewDetail() { const f = state.db.fields.find(x => x.id === state.selectedFieldId && x.is_active); if (!f) return emptyFieldsHTML(); const oh = state.db.operating_hours.find(o => o.field_id === f.id); const openH = oh ? parseInt(oh.open_time) : 8; const closeH = oh ? parseInt(oh.close_time) : 22; const hours = Array.from({ length: Math.max(1, closeH - openH) }, (_, i) => i + openH);  const slotsHTML = hours.map(h => { const hStr = `${String(h).padStart(2, "0")}:00`;
     const st = getSlotStatus(f.id, state.selectedDate, h);
     const sel = state.selectedSlots.includes(hStr) ? "selected" : "";
     const price = calcSlotPrice(f, h);
@@ -425,18 +348,18 @@ function viewDetail() {
           <img src="${getCoverImage(f.id)}" style="width:100%;height:240px;object-fit:cover;border-radius:10px;" />
           <h2 style="margin-top:12px;">${f.name}</h2>
           <p style="color:var(--muted);">${f.location_name},${f.province} • สนาม ${f.field_type} คน • ⭐ ${getFieldRating(f.id)}</p>
-          <p style="margin:8px 0;font-size:0.9rem;">${f.description}</p>
+          <p style="margin:8px 0;font-size:0.9rem;">${f.description || ''}</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-            ${f.amenities.map(a => `<span class="badge badge-closed">${a}</span>`).join("")}
+            ${(f.amenities || []).map(a => `<span class="badge badge-closed">${a}</span>`).join("")}
           </div>
-          <a class="btn btn-outline btn-sm" target="_blank" href="https://www.google.com/maps?q=${f.latitude},${f.longitude}">🗺️ เปิดแผนที่ Google Maps</a>
+          ${f.latitude && f.longitude ? `<a class="btn btn-outline btn-sm" target="_blank" href="https://www.google.com/maps?q=${f.latitude},${f.longitude}">🗺️ เปิดแผนที่ Google Maps</a>` : ""}
         </div>
 
         <div class="card">
           <h3>รีวิวจากผู้เล่น (${revs.length})</h3>${revs.map(r => `
             <div class="review-item">
               <strong>${r.user_name}</strong> <span style="color:#d97706;">${"★".repeat(r.rating)}</span>
-              <div style="font-size:0.88rem;">${r.comment}</div>
+              <div>${r.comment}</div>
               <small style="color:var(--muted);">${r.created_at}</small>
             </div>
           `).join("") || "<p style='color:var(--muted);font-size:0.9rem;'>ยังไม่มีรีวิว</p>"}
@@ -452,7 +375,7 @@ function viewDetail() {
       </div>
 
       <div class="card">
-        <h3>ปฏิทิน & เลือกเวลา (Peak Time คิดราคาพิเศษ)</h3>
+        <h3>ปฏิทิน & เลือกเวลา</h3>
         <div style="margin:10px 0;">
           <label>วันที่ต้องการจอง</label>
           <input type="date" value="${state.selectedDate}" min="${todayStr()}" onchange="state.selectedDate=this.value;state.selectedSlots=[];render()" />
@@ -461,433 +384,4 @@ function viewDetail() {
         <hr style="margin:16px 0;border:none;border-top:1px solid var(--border);" />
         <div class="grid-2" style="gap:10px;">
           <div><label>ชื่อผู้จอง</label><input id="bk_name" value="${state.currentUser?.full_name || ''}" placeholder="ชื่อ-นามสกุล" /></div>
-          <div><label>เบอร์โทร</label><input id="bk_phone" value="${state.currentUser?.phone || ''}" placeholder="08x-xxx-xxxx" /></div>
-          <div><label>จำนวนผู้เล่น</label><input id="bk_players" type="number" value="${Number(f.field_type) * 2}" min="1" /></div>
-          <div><label>รหัสคูปอง (NEW100 / FOOTBALL10)</label><input id="bk_coupon" placeholder="กรอกคูปองถ้ามี" /></div>
-        </div>
-        <div style="margin-top:10px;">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-            <input type="checkbox" id="bk_recur" style="width:auto;" /> จองสนามประจำทุกสัปดาห์
-          </label>
-        </div>
-        <div style="margin-top:14px;background:var(--primary-light);padding:12px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div>
-            <div style="font-size:0.85rem;">เลือก ${state.selectedSlots.length} ชั่วโมง</div>
-            <strong style="font-size:1.25rem;color:var(--primary-dark);">ยอดเบื้องต้น ฿${subtotal}</strong>
-          </div>
-          <button class="btn btn-primary" onclick="createBooking('${f.id}')">ไปชำระเงิน →</button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function addReview(fieldId) {
-  const comment = document.getElementById("rv_comment").value.trim();
-  const rating = Number(document.getElementById("rv_rate").value);
-  if (!comment) return showToast("กรุณาเขียนข้อความรีวิว", "error");
-  state.db.reviews.unshift({
-    id: "r" + Date.now(), field_id: fieldId,
-    user_name: state.currentUser?.full_name || "ผู้เล่นทั่วไป",
-    rating, comment, created_at: todayStr()
-  });
-  saveDB(state.db);
-  showToast("ส่งรีวิวเรียบร้อย");
-  render();
-}
-
-function toggleSlot(fieldId, hStr, status) {
-  if (status !== "available") return showToast("ช่วงเวลานี้ไม่ว่าง", "error");
-  if (state.selectedSlots.includes(hStr)) state.selectedSlots = state.selectedSlots.filter(s => s !== hStr);
-  else state.selectedSlots.push(hStr);
-  render();
-}
-
-function createBooking(fieldId) {
-  const name = document.getElementById("bk_name").value.trim();
-  const phone = document.getElementById("bk_phone").value.trim();
-  const players = Number(document.getElementById("bk_players").value || 0);
-  const couponCode = document.getElementById("bk_coupon").value.trim().toUpperCase();
-  const isRecurring = document.getElementById("bk_recur").checked;
-
-  if (!state.selectedSlots.length) return showToast("กรุณาเลือกเวลาอย่างน้อย 1 ชั่วโมง", "error");
-  if (!name || !phone) return showToast("กรุณากรอกชื่อและเบอร์โทร", "error");
-
-  const f = state.db.fields.find(x => x.id === fieldId);
-  for (const s of state.selectedSlots) {
-    if (getSlotStatus(fieldId, state.selectedDate, parseInt(s)) !== "available") {
-      return showToast(`เวลา ${s} ถูกจองไปแล้ว`, "error");
-    }
-  }
-
-  const subtotal = state.selectedSlots.reduce((sum, s) => sum + calcSlotPrice(f, parseInt(s)), 0);
-  let discount = 0;
-  if (couponCode) {
-    const c = state.db.coupons.find(x => x.code === couponCode && x.is_active && subtotal >= Number(x.min_spend));
-    if (c) discount = c.discount_type === "percent" ? Math.round(subtotal * Number(c.discount_value) / 100) : Number(c.discount_value);
-    else showToast("คูปองไม่ถูกต้องหรือยอดไม่ถึงขั้นต่ำ", "error");
-  }
-  const total = Math.max(0, subtotal - discount);
-  const code = "PR-" + Date.now().toString().slice(-6);
-  const booking = {
-    id: code, booking_code: code, field_id: fieldId, field_name: f.name,
-    user_name: name, phone, player_count: players,
-    booking_date: state.selectedDate, slots: [...state.selectedSlots].sort(),
-    subtotal, discount_amount: discount, total_price: total,
-    coupon_code: couponCode, is_recurring_weekly: isRecurring,
-    status: "pending", created_at: new Date().toLocaleString("th-TH")
-  };
-
-  state.db.bookings.unshift(booking);
-  pushNotification("สร้างรายการจองแล้ว", `รหัส ${code} สนาม ${f.name} ยอด ฿${total} กรุณาชำระเงิน`);
-  saveDB(state.db);
-  state.lastBooking = booking;
-  state.selectedSlots = [];
-  navigate("payment");
-}
-
-function viewPayment() {
-  const b = state.lastBooking;
-  if (!b) return navigate("home");
-  return `
-    <div class="card" style="max-width:600px;margin:0 auto;">
-      <h2>ชำระเงินผ่าน PromptPay QR</h2>
-      <p style="color:var(--muted);">หมายเลขการจอง: <strong>${b.booking_code}</strong> •${b.field_name}</p>
-      <div class="qr-box" style="margin:16px 0;">
-        <div style="font-size:0.9rem;color:var(--muted);">สแกน QR เพื่อชำระเงิน (PromptPay: ${CONFIG.PROMPTPAY_ID})</div>
-        <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=PROMPTPAY:${CONFIG.PROMPTPAY_ID}:${b.total_price}" alt="PromptPay QR" style="margin:12px 0;" />
-        <div style="font-size:1.45rem;font-weight:800;color:var(--primary);">฿${b.total_price}</div>${b.discount_amount ? `<small style="color:var(--primary);">ใช้คูปอง ${b.coupon_code} ลดแล้ว ฿${b.discount_amount}</small>` : ""}
-      </div>
-      <label>อัปโหลดสลิปการโอนเงิน</label>
-      <input type="file" id="slipFile" accept="image/*" />
-      <button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="submitSlip('${b.id}')">ยืนยันการแจ้งโอนเงิน</button>
-    </div>
-  `;
-}
-
-function submitSlip(bookingId) {
-  const fileInput = document.getElementById("slipFile");
-  const fileName = fileInput.files[0]?.name || "slip-demo.jpg";
-  const b = state.db.bookings.find(x => x.id === bookingId);
-  state.db.payments.unshift({
-    id: "pay" + Date.now(), booking_id: bookingId, method: "promptpay",
-    amount: b ? b.total_price : 0, slip_image_url: fileName, status: "waiting_verify", paid_at: new Date().toLocaleString("th-TH")
-  });
-  pushNotification("แจ้งชำระเงินแล้ว", `ส่งสลิปสำหรับรหัส ${bookingId} เรียบร้อย รอแอดมินตรวจสอบ`);
-  saveDB(state.db);
-  showToast("ส่งสลิปเรียบร้อย รอแอดมินตรวจสอบ");
-  navigate("success");
-}
-
-function viewSuccess() {
-  const b = state.lastBooking;
-  if (!b) return navigate("home");
-  return `
-    <div class="card" style="max-width:600px;margin:0 auto;text-align:center;">
-      <div style="font-size:3rem;">✅</div>
-      <h2>จองสนามสำเร็จ (รอตรวจสอบสลิป)</h2>
-      <p style="margin:8px 0;">หมายเลขการจอง: <strong>${b.booking_code}</strong></p>
-      <p>${b.field_name} • วันที่ ${b.booking_date} • เวลา ${b.slots.join(", ")}</p>
-      <p style="margin:8px 0;font-weight:700;color:var(--primary);">ยอดสุทธิ ฿${b.total_price}</p>
-      <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
-        <button class="btn btn-primary" onclick="navigate('my-booking')">ดูการจองของฉัน</button>
-        <button class="btn btn-outline" onclick="navigate('home')">กลับหน้าแรก</button>
-      </div>
-    </div>
-  `;
-}
-
-function viewMyBooking() {
-  const rows = state.db.bookings.map(b => `
-    <tr>
-      <td><strong>${b.booking_code}</strong></td>
-      <td>${b.field_name}</td>
-      <td>${b.booking_date}<br><small>${b.slots.join(", ")}</small></td>
-      <td>฿${b.total_price}</td>
-      <td><span class="badge badge-${b.status}">${b.status.toUpperCase()}</span></td>
-      <td>
-        ${b.status !== "cancelled" ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking('${b.id}')">ยกเลิก</button>` : "-"}
-      </td>
-    </tr>
-  `).join("");
-  return `
-    <div class="card">
-      <h2>ประวัติการจองของฉัน</h2>
-      <div class="table-wrap" style="margin-top:12px;">
-        <table>
-          <thead><tr><th>รหัส</th><th>สนาม</th><th>วัน/เวลา</th><th>ยอด</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
-          <tbody>${rows || "<tr><td colspan='6'>ยังไม่มีรายการจอง</td></tr>"}</tbody>
-        </table>
-      </div>
-    </div>
-  `;
-}
-
-function cancelBooking(id) {
-  const b = state.db.bookings.find(x => x.id === id);
-  if (b) {
-    b.status = "cancelled";
-    pushNotification("ยกเลิกการจอง", `ยกเลิกรายการ ${b.booking_code} แล้ว`);
-    saveDB(state.db);
-    showToast("ยกเลิกการจองแล้ว");
-    render();
-  }
-}
-
-function viewTeams() {
-  return `
-    <div class="grid-2">
-      <div class="card">
-        <h2>โพสต์หาผู้เล่นเพิ่มเติม</h2>
-        <div style="margin-top:10px;"><label>ชื่อทีม</label><input id="tm_name" placeholder="เช่น Ubon Night FC" /></div>
-        <div style="margin-top:8px;"><label>จำนวนที่ขาด</label><input id="tm_need" type="number" value="2" /></div>
-        <div style="margin-top:8px;"><label>ระดับการเล่น</label><select id="tm_level"><option>ชิลๆ</option><option selected>ปานกลาง</option><option>จริงจัง</option></select></div>
-        <div style="margin-top:8px;"><label>สนาม</label><input id="tm_field" value="${state.db.fields[0]?.name || ''}" /></div>
-        <div style="margin-top:8px;"><label>รายละเอียด / ช่องทางติดต่อ</label><textarea id="tm_note" rows="2"></textarea></div>
-        <button class="btn btn-primary" style="margin-top:12px;width:100%" onclick="addTeamPost()">โพสต์ประกาศ</button>
-      </div>
-      <div class="card">
-        <h2>ประกาศหาทีม/ผู้เล่นล่าสุด</h2>
-        ${state.db.teams.map(t => `
-          <div style="border-bottom:1px solid var(--border);padding:10px 0;">
-            <strong>${t.team_name}</strong> <span class="badge badge-available">ขาด ${t.needed_players} คน</span> <span class="badge badge-closed">${t.play_level}</span>
-            <div style="font-size:0.84rem;color:var(--muted);">${t.field_name} • ${t.date}</div>
-            <div style="font-size:0.9rem;">${t.contact_note}</div>
-          </div>
-        `).join("")}
-      </div>
-    </div>
-  `;
-}
-
-function addTeamPost() {
-  const name = document.getElementById("tm_name").value.trim();
-  if (!name) return showToast("กรุณากรอกชื่อทีม", "error");
-  state.db.teams.unshift({
-    id: "t" + Date.now(), team_name: name,
-    needed_players: Number(document.getElementById("tm_need").value || 1),
-    play_level: document.getElementById("tm_level").value,
-    field_name: document.getElementById("tm_field").value,
-    date: todayStr(), contact_note: document.getElementById("tm_note").value
-  });
-  saveDB(state.db);
-  showToast("โพสต์หาผู้เล่นเรียบร้อย");
-  render();
-}
-
-function viewProfile() {
-  const notifs = state.db.notifications.slice(0, 10).map(n => `
-    <div class="notif-item">
-      <strong>${n.title}</strong>
-      <div>${n.message}</div>
-      <small style="color:var(--muted);">${n.created_at}</small>
-    </div>
-  `).join("");
-
-  return `
-    <div class="grid-2">
-      <div class="card">
-        ${state.currentUser ? `
-          <h2>ข้อมูลสมาชิก</h2>
-          <p style="margin:8px 0;">ชื่อ: <strong>${state.currentUser.full_name}</strong></p>
-          <p style="margin:8px 0;">อีเมล: ${state.currentUser.email}</p>
-          <p style="margin:8px 0;">โทร: ${state.currentUser.phone}</p>
-          <button class="btn btn-danger" style="margin-top:12px;" onclick="logout()">ออกจากระบบ</button>
-        ` : `
-          <h2>เข้าสู่ระบบ / สมัครสมาชิก</h2>
-          <div style="margin-top:10px;"><label>ชื่อ-นามสกุล</label><input id="lg_name" value="ณัฐดนัย วิสารพันธ์" /></div>
-          <div style="margin-top:8px;"><label>อีเมล</label><input id="lg_email" type="email" value="user@example.com" /></div>
-          <div style="margin-top:8px;"><label>เบอร์โทรศัพท์</label><input id="lg_phone" value="0890000000" /></div>
-          <button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="loginDemo()">เข้าสู่ระบบ</button>
-        `}
-      </div>
-      <div class="card">
-        <h3>🔔 การแจ้งเตือนล่าสุด</h3>
-        ${notifs || "<p style='color:var(--muted);'>ไม่มีการแจ้งเตือน</p>"}
-      </div>
-    </div>
-  `;
-}
-
-function loginDemo() {
-  state.currentUser = {
-    id: "u" + Date.now(),
-    full_name: document.getElementById("lg_name").value.trim() || "สมาชิก",
-    email: document.getElementById("lg_email").value.trim(),
-    phone: document.getElementById("lg_phone").value.trim()
-  };
-  showToast("เข้าสู่ระบบสำเร็จ");
-  navigate("home");
-}
-
-function viewAdmin() {
-  const totalBookings = state.db.bookings.length;
-  const confirmedRevenue = state.db.bookings.filter(b => b.status === "booked").reduce((s, b) => s + Number(b.total_price), 0);
-  const pendingCount = state.db.bookings.filter(b => b.status === "pending").length;
-
-  let bodyHTML = "";
-  if (state.adminTab === "bookings") {
-    bodyHTML = `
-      <div class="card">
-        <h3>รายการจองและตรวจสอบสลิป</h3>
-        <div class="table-wrap" style="margin-top:10px;">
-          <table>
-            <thead><tr><th>รหัส</th><th>ผู้จอง</th><th>สนาม/เวลา</th><th>ยอด</th><th>สลิป</th><th>สถานะ</th><th>ดำเนินการ</th></tr></thead>
-            <tbody>
-              ${state.db.bookings.map(b => {
-                const pay = state.db.payments.find(p => p.booking_id === b.id);
-                const checked = state.db.check_ins.some(c => c.booking_id === b.id);
-                return `<tr>
-                  <td>${b.booking_code}</td>
-                  <td>${b.user_name}<br><small>${b.phone}</small></td>
-                  <td>${b.field_name}<br><small>${b.booking_date} ${b.slots.join(",")}</small></td>
-                  <td>฿${b.total_price}</td>
-                  <td>${pay ? pay.slip_image_url : "-"}</td>
-                  <td><span class="badge badge-${b.status}">${b.status}</span>${checked ? ' <span class="badge badge-available">เช็กอินแล้ว</span>' : ''}</td>
-                  <td>
-                    ${b.status==='pending' ? `<button class="btn btn-primary btn-sm" onclick="adminSetStatus('${b.id}','booked')">ยืนยัน</button>` : ''}
-                    ${b.status==='booked' && !checked ? `<button class="btn btn-outline btn-sm" onclick="adminCheckIn('${b.id}')">เช็กอิน</button>` : ''}
-                    ${b.status!=='cancelled' ? `<button class="btn btn-danger btn-sm" onclick="adminSetStatus('${b.id}','cancelled')">ยกเลิก</button>` : ''}
-                  </td>
-                </tr>`;
-              }).join("") || "<tr><td colspan='7'>ยังไม่มีรายการจอง</td></tr>"}
-            </tbody>
-          </table>
-        </div>
-      </div>`;
-  } else if (state.adminTab === "fields") {
-    bodyHTML = `
-      <div class="card">
-        <h3>เพิ่มสนามฟุตบอลใหม่</h3>
-        <div class="search-grid" style="padding:0;">
-          <div><label>ชื่อสนาม</label><input id="af_name" /></div>
-          <div><label>จังหวัด</label><input id="af_prov" placeholder="อุบลราชธานี" /></div>
-          <div><label>ประเภท</label><select id="af_type"><option value="5">5</option><option value="7">7</option><option value="11">11</option></select></div>
-          <div><label>ราคาปกติ/ชม.</label><input id="af_base" type="number" value="800" /></div>
-          <div><label>ราคา Peak/ชม.</label><input id="af_peak" type="number" value="1200" /></div>
-          <div style="display:flex;align-items:end;"><button class="btn btn-primary" onclick="adminAddField()">+ เพิ่มสนาม</button></div>
-        </div>
-      </div>
-      <div class="card">
-        <h3>รายการสนามทั้งหมด (${state.db.fields.length})</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>ชื่อสนาม</th><th>จังหวัด</th><th>ประเภท</th><th>ปกติ/Peak</th><th>จัดการ</th></tr></thead>
-            <tbody>
-              ${state.db.fields.map(f => `
-                <tr>
-                  <td>${f.name}</td><td>${f.province}</td><td>${f.field_type} คน</td>
-                  <td>฿${f.base_price_per_hour} / ฿${f.peak_price_per_hour}</td>
-                  <td><button class="btn btn-danger btn-sm" onclick="adminDeleteField('${f.id}')">ลบ</button></td>
-                </tr>`).join("")}
-            </tbody>
-          </table>
-        </div>
-      </div>`;
-  } else if (state.adminTab === "coupons") {
-    bodyHTML = `
-      <div class="card">
-        <h3>เพิ่มคูปองส่วนลด</h3>
-        <div class="search-grid" style="padding:0;">
-          <div><label>โค้ดคูปอง</label><input id="ac_code" placeholder="เช่น WEEKEND50" /></div>
-          <div><label>ประเภท</label><select id="ac_type"><option value="fixed">ลดบาท (Fixed)</option><option value="percent">ลด %</option></select></div>
-          <div><label>มูลค่า</label><input id="ac_val" type="number" value="50" /></div>
-          <div><label>ขั้นต่ำ</label><input id="ac_min" type="number" value="500" /></div>
-          <div style="display:flex;align-items:end;"><button class="btn btn-primary" onclick="adminAddCoupon()">+ เพิ่มคูปอง</button></div>
-        </div>
-      </div>
-      <div class="card">
-        <h3>คูปองทั้งหมด</h3>
-        <table>
-          <thead><tr><th>โค้ด</th><th>ประเภท</th><th>ส่วนลด</th><th>ขั้นต่ำ</th></tr></thead>
-          <tbody>
-            ${state.db.coupons.map(c => `<tr><td><strong>${c.code}</strong></td><td>${c.discount_type}</td><td>${c.discount_value}</td><td>฿${c.min_spend}</td></tr>`).join("")}
-          </tbody>
-        </table>
-      </div>`;
-  }
-
-  return `
-    <div class="card" style="background:var(--primary);color:#fff;">
-      <h2>Admin Dashboard (?me=3)</h2>
-      <p>จัดการสนาม ตรวจสอบสลิป ยืนยันการจอง เช็กอิน คูปอง และรายงานรายได้</p>
-    </div>
-    <div class="grid-3" style="margin-bottom:16px;">
-      <div class="stat-box"><div>ยอดจองทั้งหมด</div><div class="num">${totalBookings}</div></div>
-      <div class="stat-box"><div>รอยืนยันสลิป</div><div class="num">${pendingCount}</div></div>
-      <div class="stat-box"><div>รายได้ยืนยันแล้ว</div><div class="num">฿${confirmedRevenue.toLocaleString()}</div></div>
-    </div>
-    <div class="tabs">
-      <button class="${state.adminTab==='bookings'?'active':''}" onclick="state.adminTab='bookings';render()">รายการจอง & สลิป</button>
-      <button class="${state.adminTab==='fields'?'active':''}" onclick="state.adminTab='fields';render()">จัดการสนาม</button>
-      <button class="${state.adminTab==='coupons'?'active':''}" onclick="state.adminTab='coupons';render()">จัดการคูปอง</button>
-    </div>
-    ${bodyHTML}
-  `;
-}
-
-function adminSetStatus(id, status) {
-  const b = state.db.bookings.find(x => x.id === id);
-  if (b) {
-    b.status = status;
-    pushNotification("อัปเดตสถานะการจอง", `รายการ ${b.booking_code} เปลี่ยนสถานะเป็น ${status}`);
-    saveDB(state.db);
-    showToast(`อัปเดตสถานะเป็น ${status}`);
-    render();
-  }
-}
-
-function adminCheckIn(id) {
-  state.db.check_ins.push({ id: "ci" + Date.now(), booking_id: id, checked_in_at: new Date().toLocaleString("th-TH") });
-  saveDB(state.db);
-  showToast("เช็กอินเข้าใช้สนามแล้ว");
-  render();
-}
-
-function adminAddField() {
-  const name = document.getElementById("af_name").value.trim();
-  const province = document.getElementById("af_prov").value.trim() || "อุบลราชธานี";
-  if (!name) return showToast("กรุณากรอกชื่อสนาม", "error");
-  const id = "f" + Date.now();
-  state.db.fields.push({
-    id, name, province, location_name: "ใจกลางเมือง",
-    address: province, latitude: 15.2287, longitude: 104.8564,
-    field_type: document.getElementById("af_type").value,
-    base_price_per_hour: Number(document.getElementById("af_base").value || 800),
-    peak_price_per_hour: Number(document.getElementById("af_peak").value || 1200),
-    is_active: true, amenities: ["หญ้าเทียม", "ที่จอดรถ"],
-    description: "สนามเปิดใหม่ พร้อมให้บริการ"
-  });
-  state.db.field_images.push({ id: "img" + Date.now(), field_id: id, image_url: "https://images.unsplash.com/photo-1529900748604-07564a03e7a6?auto=format&fit=crop&w=800&q=60", is_cover: true });
-  state.db.operating_hours.push({ field_id: id, open_time: "08:00", close_time: "22:00", peak_start: "18:00", peak_end: "22:00", is_closed: false });
-  saveDB(state.db);
-  showToast("เพิ่มสนามเรียบร้อย");
-  render();
-}
-
-function adminDeleteField(id) {
-  state.db.fields = state.db.fields.filter(f => f.id !== id);
-  saveDB(state.db);
-  showToast("ลบสนามแล้ว");
-  render();
-}
-
-function adminAddCoupon() {
-  const code = document.getElementById("ac_code").value.trim().toUpperCase();
-  if (!code) return showToast("กรุณากรอกโค้ดคูปอง", "error");
-  state.db.coupons.push({
-    id: "c" + Date.now(), code,
-    discount_type: document.getElementById("ac_type").value,
-    discount_value: Number(document.getElementById("ac_val").value || 50),
-    min_spend: Number(document.getElementById("ac_min").value || 0),
-    is_active: true
-  });
-  saveDB(state.db);
-  showToast("เพิ่มคูปองเรียบร้อย");
-  render();
-}
-
-render();
-</script>
-</body>
-</html>
+          <div><label>เบอร์โทร</label><input id="bk_phone" value="${state.currentUser?.phone || ''
